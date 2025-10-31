@@ -1,0 +1,68 @@
+services:
+  # PostgreSQL Database with pgvector
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: chatboy-postgres
+    environment:
+      POSTGRES_DB: chatboy
+      POSTGRES_USER: chatboy_user
+      POSTGRES_PASSWORD: chatboy_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - chatboy-network
+    restart: unless-stopped
+
+  # API Backend
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: chatboy-api
+    environment:
+      DATABASE_URL: postgresql://chatboy_user:chatboy_password@postgres:5432/chatboy?sslmode=prefer
+      JWT_SECRET: your-super-secret-jwt-key-here
+      JWT_EXPIRES_IN: 7d
+      REFRESH_TOKEN_SECRET: your-super-secret-refresh-token-key-here
+      REFRESH_TOKEN_EXPIRES_IN: 30d
+      GEMINI_API_KEY: your-gemini-api-key-here
+      UPLOADS_PATH: ./uploads
+      NODE_ENV: production
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - api_uploads:/app/uploads
+    depends_on:
+      - postgres
+    networks:
+      - chatboy-network
+    restart: unless-stopped
+
+  # Web Frontend
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: chatboy-web
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      NEXT_PUBLIC_APP_NAME: Chatboy
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - chatboy-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  api_uploads:
+
+networks:
+  chatboy-network:
+    driver: bridge
